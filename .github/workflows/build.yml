@@ -24,6 +24,7 @@ jobs:
         run: |
           flutter create --org com.robotcode --project-name robot_code build_app
           cp main.dart build_app/lib/main.dart
+          cd build_app && flutter pub add shared_preferences
 
       - name: Compiler l'APK
         working-directory: build_app
