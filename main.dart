@@ -1,6 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-void main() => runApp(const RobotCodeApp());
+// ---------- Sauvegarde ----------
+
+late SharedPreferences prefs;
+final Set<int> completed = {};
+
+void saveProgress() =>
+    prefs.setStringList('completed', completed.map((e) => '$e').toList());
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  prefs = await SharedPreferences.getInstance();
+  completed.addAll((prefs.getStringList('completed') ?? []).map(int.parse));
+  runApp(const RobotCodeApp());
+}
 
 // ---------- Données du jeu ----------
 
@@ -47,9 +61,21 @@ const levels = [
   Level("Le serpent géant", "Dernier défi ! Suis le chemin en zigzag.", 0, 4, 0, 0, 0, 13, walls: {5, 6, 7, 8, 16, 17, 18, 19}, loops: true),
 ];
 
-final Set<int> completed = {};
+class RunStep {
+  final Cmd cmd;
+  final List<int> idx;
+  RunStep(this.cmd, this.idx);
+}
 
-// ---------- Application ----------
+// ---------- Style ----------
+
+const appBackground = BoxDecoration(
+  gradient: LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFFD6E4FF), Color(0xFFFFF4E0)],
+  ),
+);
 
 class RobotCodeApp extends StatelessWidget {
   const RobotCodeApp({super.key});
@@ -57,11 +83,133 @@ class RobotCodeApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'Robot Code',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-            colorSchemeSeed: Colors.indigo, useMaterial3: true),
+        theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
         home: const HomeScreen(),
       );
 }
+
+// ---------- Tutoriel ----------
+
+class TutorialScreen extends StatefulWidget {
+  const TutorialScreen({super.key});
+  @override
+  State<TutorialScreen> createState() => _TutorialScreenState();
+}
+
+class _TutorialScreenState extends State<TutorialScreen> {
+  final controller = PageController();
+  int page = 0;
+
+  static const pages = [
+    [
+      '🤖',
+      'Bienvenue !',
+      'Aide le robot à attraper l\'étoile ⭐.\n\nPour cela, tu vas lui donner des ordres, comme un vrai programmeur !'
+    ],
+    [
+      '🧩',
+      'Choisis tes blocs',
+      'Touche les blocs colorés pour construire ton programme :\n\n⬆️ Avancer : le robot avance d\'une case\n↰ Gauche et ↱ Droite : il tourne sur place\n\nTouche un bloc de ton programme pour l\'enlever.'
+    ],
+    [
+      '▶️',
+      'Appuie sur Lancer',
+      'Le robot fait tes blocs un par un, dans l\'ordre.\n\nLa flèche sur le robot montre où il regarde. Gauche et Droite sont toujours vus par le robot, pas par toi !'
+    ],
+    [
+      '🔁',
+      'Les boucles',
+      'Un bloc 🔁 ×3 répète le bloc qui vient juste après, 3 fois.\n\n🔁 ×3 puis ⬆️ Avancer = avancer 3 fois. Pratique pour gagner des blocs !'
+    ],
+    [
+      '🧱',
+      'Bon à savoir',
+      'Le robot ne peut pas traverser les murs.\n\nTu as un nombre de blocs limité à chaque niveau.\n\nSi tu rates, ce n\'est pas grave : change ton programme et relance !'
+    ],
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final last = page == pages.length - 1;
+    return Scaffold(
+      body: Container(
+        decoration: appBackground,
+        child: SafeArea(
+          child: Column(children: [
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Passer')),
+            ),
+            Expanded(
+              child: PageView(
+                controller: controller,
+                onPageChanged: (i) => setState(() => page = i),
+                children: [
+                  for (final p in pages)
+                    Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(p[0], style: const TextStyle(fontSize: 90)),
+                            const SizedBox(height: 16),
+                            Text(p[1],
+                                style: const TextStyle(
+                                    fontSize: 28, fontWeight: FontWeight.bold)),
+                            const SizedBox(height: 16),
+                            Text(p[2],
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 18)),
+                          ]),
+                    ),
+                ],
+              ),
+            ),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (var i = 0; i < pages.length; i++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 250),
+                  margin: const EdgeInsets.all(4),
+                  width: i == page ? 22 : 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                      color: i == page ? Colors.indigo : Colors.indigo.shade100,
+                      borderRadius: BorderRadius.circular(5)),
+                ),
+            ]),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: FilledButton(
+                  onPressed: () {
+                    if (last) {
+                      Navigator.pop(context);
+                    } else {
+                      controller.nextPage(
+                          duration: const Duration(milliseconds: 300),
+                          curve: Curves.easeInOut);
+                    }
+                  },
+                  child: Text(last ? 'C\'est parti !' : 'Suivant',
+                      style: const TextStyle(fontSize: 18)),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+void openTutorial(BuildContext context) => Navigator.push(
+    context, MaterialPageRoute(builder: (_) => const TutorialScreen()));
+
+// ---------- Menu des niveaux ----------
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -71,37 +219,140 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   @override
+  void initState() {
+    super.initState();
+    if (!(prefs.getBool('seen_tutorial') ?? false)) {
+      prefs.setBool('seen_tutorial', true);
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => openTutorial(context));
+    }
+  }
+
+  Future<void> confirmReset() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Tout recommencer ?'),
+        content: const Text('Ta progression sera effacée.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Non')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Oui, effacer')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      completed.clear();
+      saveProgress();
+      setState(() {});
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final done = completed.length;
     return Scaffold(
-      appBar: AppBar(title: const Text('🤖 Robot Code')),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: levels.length,
-        itemBuilder: (_, i) {
-          final unlocked = i == 0 || completed.contains(i - 1);
-          return Card(
-            child: ListTile(
-              enabled: unlocked,
-              leading: Icon(
-                  completed.contains(i)
-                      ? Icons.star
-                      : (unlocked ? Icons.play_circle : Icons.lock),
-                  color: completed.contains(i) ? Colors.amber : null,
-                  size: 36),
-              title: Text('Niveau ${i + 1} : ${levels[i].title}',
-                  style: const TextStyle(fontSize: 18)),
-              onTap: () async {
-                await Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => GameScreen(index: i)));
-                setState(() {});
-              },
-            ),
-          );
-        },
+      body: Container(
+        decoration: appBackground,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Column(children: [
+              Align(
+                alignment: Alignment.centerRight,
+                child: IconButton(
+                    tooltip: 'Effacer ma progression',
+                    onPressed: confirmReset,
+                    icon: const Icon(Icons.restart_alt)),
+              ),
+              const Text('🤖 Robot Code',
+                  style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800)),
+              const Text('Apprends à coder en t\'amusant !',
+                  style: TextStyle(fontSize: 16)),
+              const SizedBox(height: 16),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: LinearProgressIndicator(
+                    value: done / levels.length,
+                    minHeight: 14,
+                    color: Colors.amber,
+                    backgroundColor: Colors.white),
+              ),
+              const SizedBox(height: 4),
+              Text('$done / ${levels.length} ⭐',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                  onPressed: () => openTutorial(context),
+                  icon: const Icon(Icons.help_outline),
+                  label: const Text('Comment jouer ?')),
+              const SizedBox(height: 12),
+              Expanded(
+                child: GridView.builder(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 5,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10),
+                  itemCount: levels.length,
+                  itemBuilder: (_, i) {
+                    final isDone = completed.contains(i);
+                    final unlocked = i == 0 || completed.contains(i - 1);
+                    return Material(
+                      color: isDone
+                          ? Colors.amber.shade400
+                          : (unlocked ? Colors.indigo : Colors.grey.shade400),
+                      borderRadius: BorderRadius.circular(16),
+                      elevation: unlocked ? 3 : 0,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () async {
+                          if (!unlocked) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    content: Text(
+                                        'Réussis d\'abord le niveau $i !')));
+                            return;
+                          }
+                          await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => GameScreen(index: i)));
+                          setState(() {});
+                        },
+                        child: Center(
+                          child: unlocked
+                              ? Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                      if (isDone)
+                                        const Icon(Icons.star,
+                                            size: 16, color: Colors.white),
+                                      Text('${i + 1}',
+                                          style: const TextStyle(
+                                              fontSize: 20,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.white)),
+                                    ])
+                              : const Icon(Icons.lock, color: Colors.white),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ]),
+          ),
+        ),
       ),
     );
   }
 }
+
+// ---------- Écran de jeu ----------
 
 class GameScreen extends StatefulWidget {
   final int index;
@@ -111,11 +362,14 @@ class GameScreen extends StatefulWidget {
 }
 
 class _GameScreenState extends State<GameScreen> {
-  late int x, y, dir;
+  late int x, y, quarters;
   List<Cmd> program = [];
+  Set<int> active = {};
   bool running = false;
+  int bumps = 0;
   String message = '';
   Level get lv => levels[widget.index];
+  int get dir => quarters % 4;
 
   @override
   void initState() {
@@ -126,23 +380,23 @@ class _GameScreenState extends State<GameScreen> {
   void resetRobot() {
     x = lv.startX;
     y = lv.startY;
-    dir = lv.startDir;
+    quarters = lv.startDir;
   }
 
   // Un bloc « répéter » répète le bloc qui le suit.
-  List<Cmd> expand(List<Cmd> p) {
-    final out = <Cmd>[];
+  List<RunStep> expand(List<Cmd> p) {
+    final out = <RunStep>[];
     for (var i = 0; i < p.length; i++) {
       final n = repeatCount[p[i]];
       if (n != null) {
         if (i + 1 < p.length && !repeatCount.containsKey(p[i + 1])) {
           for (var k = 0; k < n; k++) {
-            out.add(p[i + 1]);
+            out.add(RunStep(p[i + 1], [i, i + 1]));
           }
           i++;
         }
       } else {
-        out.add(p[i]);
+        out.add(RunStep(p[i], [i]));
       }
     }
     return out;
@@ -151,14 +405,19 @@ class _GameScreenState extends State<GameScreen> {
   void apply(Cmd c) {
     const dx = [0, 1, 0, -1];
     const dy = [-1, 0, 1, 0];
-    if (c == Cmd.left) dir = (dir + 3) % 4;
-    if (c == Cmd.right) dir = (dir + 1) % 4;
+    if (c == Cmd.left) quarters--;
+    if (c == Cmd.right) quarters++;
     if (c == Cmd.forward) {
       final nx = x + dx[dir], ny = y + dy[dir];
-      if (nx >= 0 && nx < 5 && ny >= 0 && ny < 5 &&
+      if (nx >= 0 &&
+          nx < 5 &&
+          ny >= 0 &&
+          ny < 5 &&
           !lv.walls.contains(ny * 5 + nx)) {
         x = nx;
         y = ny;
+      } else {
+        bumps++;
       }
     }
   }
@@ -168,20 +427,32 @@ class _GameScreenState extends State<GameScreen> {
     setState(() {
       running = true;
       message = '';
+      bumps = 0;
       resetRobot();
     });
-    for (final c in expand(program)) {
-      await Future.delayed(const Duration(milliseconds: 500));
+    await Future.delayed(const Duration(milliseconds: 400));
+    for (final s in expand(program)) {
       if (!mounted) return;
-      setState(() => apply(c));
+      setState(() {
+        active = s.idx.toSet();
+        apply(s.cmd);
+      });
+      await Future.delayed(const Duration(milliseconds: 600));
     }
-    await Future.delayed(const Duration(milliseconds: 300));
     if (!mounted) return;
     final win = x == lv.goalX && y == lv.goalY;
     setState(() {
       running = false;
-      message = win ? '' : 'Oups, essaie encore ! 💪';
-      if (win) completed.add(widget.index);
+      active = {};
+      message = win
+          ? ''
+          : (bumps > 0
+              ? 'Aïe, le robot a heurté un mur ! 🧱'
+              : 'Il n\'est pas arrivé à l\'étoile. Essaie encore ! 💪');
+      if (win) {
+        completed.add(widget.index);
+        saveProgress();
+      }
     });
     if (win) showWin();
   }
@@ -190,11 +461,18 @@ class _GameScreenState extends State<GameScreen> {
     final hasNext = widget.index + 1 < levels.length;
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (_) => AlertDialog(
-        title: const Text('⭐ Bravo !'),
-        content: Text(hasNext
-            ? 'Tu as réussi le niveau ${widget.index + 1} !'
-            : 'Tu as terminé tous les niveaux, champion ! 🏆'),
+        title: const Text('⭐ Bravo !', textAlign: TextAlign.center),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(hasNext ? '🎉' : '🏆', style: const TextStyle(fontSize: 64)),
+          const SizedBox(height: 8),
+          Text(
+              hasNext
+                  ? 'Tu as réussi le niveau ${widget.index + 1} !'
+                  : 'Tu as terminé tous les niveaux, champion !',
+              textAlign: TextAlign.center),
+        ]),
         actions: [
           TextButton(
               onPressed: () {
@@ -221,7 +499,8 @@ class _GameScreenState extends State<GameScreen> {
   void add(Cmd c) {
     if (running) return;
     if (program.length >= lv.maxBlocks) {
-      setState(() => message = 'Trop de blocs ! Maximum : ${lv.maxBlocks}');
+      setState(
+          () => message = 'Trop de blocs ! Maximum : ${lv.maxBlocks} 🧱');
       return;
     }
     setState(() {
@@ -240,35 +519,99 @@ class _GameScreenState extends State<GameScreen> {
       };
 
   Color color(Cmd c) => switch (c) {
-        Cmd.forward => Colors.blue.shade300,
-        Cmd.left || Cmd.right => Colors.orange.shade300,
-        _ => Colors.purple.shade300,
+        Cmd.forward => Colors.blue.shade600,
+        Cmd.left || Cmd.right => Colors.orange.shade700,
+        _ => Colors.purple.shade500,
       };
 
-  Widget cell(int cx, int cy) {
-    final isWall = lv.walls.contains(cy * 5 + cx);
-    Widget? child;
-    if (cx == lv.goalX && cy == lv.goalY) {
-      child = const Icon(Icons.star, color: Colors.amber, size: 40);
-    }
-    if (cx == x && cy == y) {
-      child = Transform.rotate(
-          angle: dir * 3.14159265 / 2,
-          child: const Icon(Icons.navigation, color: Colors.indigo, size: 40));
-    }
-    return Expanded(
-      child: AspectRatio(
-        aspectRatio: 1,
+  Widget board() {
+    return LayoutBuilder(builder: (context, c) {
+      final side = c.maxWidth < 340 ? c.maxWidth : 340.0;
+      final cs = side / 5;
+      return Center(
         child: Container(
-          margin: const EdgeInsets.all(1.5),
+          width: side,
+          height: side,
           decoration: BoxDecoration(
-              color: isWall ? Colors.brown : Colors.grey.shade200,
-              borderRadius: BorderRadius.circular(6)),
-          child: Center(child: child),
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: const [
+                BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 4))
+              ]),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: Stack(children: [
+              for (var yy = 0; yy < 5; yy++)
+                for (var xx = 0; xx < 5; xx++)
+                  Positioned(
+                    left: xx * cs,
+                    top: yy * cs,
+                    width: cs,
+                    height: cs,
+                    child: Container(
+                      color: lv.walls.contains(yy * 5 + xx)
+                          ? Colors.brown.shade400
+                          : ((xx + yy) % 2 == 0
+                              ? Colors.green.shade300
+                              : Colors.green.shade200),
+                      child: Center(
+                        child: lv.walls.contains(yy * 5 + xx)
+                            ? Text('🧱', style: TextStyle(fontSize: cs * 0.55))
+                            : (xx == lv.goalX && yy == lv.goalY
+                                ? Text('⭐',
+                                    style: TextStyle(fontSize: cs * 0.6))
+                                : null),
+                      ),
+                    ),
+                  ),
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 350),
+                curve: Curves.easeInOut,
+                left: x * cs,
+                top: y * cs,
+                width: cs,
+                height: cs,
+                child: AnimatedRotation(
+                  turns: quarters / 4,
+                  duration: const Duration(milliseconds: 350),
+                  child: Padding(
+                    padding: EdgeInsets.all(cs * 0.1),
+                    child: Container(
+                      decoration: const BoxDecoration(
+                          color: Colors.deepOrange,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(color: Colors.black38, blurRadius: 4)
+                          ]),
+                      child: Icon(Icons.navigation,
+                          color: Colors.white, size: cs * 0.5),
+                    ),
+                  ),
+                ),
+              ),
+            ]),
+          ),
         ),
-      ),
-    );
+      );
+    });
   }
+
+  Widget blockButton(Cmd c) => Material(
+        color: color(c),
+        borderRadius: BorderRadius.circular(14),
+        elevation: 2,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => add(c),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Text(label(c),
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16)),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -279,75 +622,120 @@ class _GameScreenState extends State<GameScreen> {
       if (lv.loops) ...[Cmd.rep2, Cmd.rep3, Cmd.rep4],
     ];
     return Scaffold(
-      appBar: AppBar(title: Text('Niveau ${widget.index + 1} : ${lv.title}')),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(12),
-          child: Column(children: [
-            Text(lv.hint,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 16)),
-            const SizedBox(height: 8),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 320),
-              child: Column(children: [
-                for (var r = 0; r < 5; r++)
-                  Row(children: [for (var c = 0; c < 5; c++) cell(c, r)]),
-              ]),
-            ),
-            const SizedBox(height: 12),
-            Text('Mon programme (${program.length}/${lv.maxBlocks})',
-                style: const TextStyle(fontWeight: FontWeight.bold)),
-            Container(
-              width: double.infinity,
-              constraints: const BoxConstraints(minHeight: 60),
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                  border: Border.all(color: Colors.indigo.shade200),
-                  borderRadius: BorderRadius.circular(8)),
-              child: Wrap(spacing: 6, runSpacing: 6, children: [
-                for (var i = 0; i < program.length; i++)
-                  GestureDetector(
-                    onTap: running
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        title: Text('Niveau ${widget.index + 1} : ${lv.title}',
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        actions: [
+          IconButton(
+              tooltip: 'Comment jouer ?',
+              onPressed: () => openTutorial(context),
+              icon: const Icon(Icons.help_outline)),
+        ],
+      ),
+      extendBodyBehindAppBar: false,
+      body: Container(
+        decoration: appBackground,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(12),
+            child: Column(children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                    color: Colors.white70,
+                    borderRadius: BorderRadius.circular(12)),
+                child: Text('💡 ${lv.hint}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 16)),
+              ),
+              const SizedBox(height: 12),
+              board(),
+              const SizedBox(height: 14),
+              Text('Mon programme  (${program.length} / ${lv.maxBlocks} blocs)',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Container(
+                width: double.infinity,
+                constraints: const BoxConstraints(minHeight: 64),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border.all(color: Colors.indigo.shade200, width: 2),
+                    borderRadius: BorderRadius.circular(14)),
+                child: program.isEmpty
+                    ? const Center(
+                        child: Text('Touche des blocs ci-dessous 👇',
+                            style: TextStyle(color: Colors.grey)))
+                    : Wrap(spacing: 6, runSpacing: 6, children: [
+                        for (var i = 0; i < program.length; i++)
+                          GestureDetector(
+                            onTap: running
+                                ? null
+                                : () => setState(() => program.removeAt(i)),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 8),
+                              decoration: BoxDecoration(
+                                  color: color(program[i]),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                      color: active.contains(i)
+                                          ? Colors.yellow
+                                          : Colors.transparent,
+                                      width: 4)),
+                              child: Text(label(program[i]),
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold)),
+                            ),
+                          ),
+                      ]),
+              ),
+              const SizedBox(height: 4),
+              const Text('Touche un bloc du programme pour l\'enlever',
+                  style: TextStyle(fontSize: 12, color: Colors.black54)),
+              const SizedBox(height: 10),
+              Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [for (final c in cmds) blockButton(c)]),
+              const SizedBox(height: 14),
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                        backgroundColor: Colors.green.shade600,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 28, vertical: 14)),
+                    onPressed: running ? null : run,
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text('Lancer',
+                        style: TextStyle(fontSize: 18))),
+                const SizedBox(width: 12),
+                OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 18, vertical: 14)),
+                    onPressed: running
                         ? null
-                        : () => setState(() => program.removeAt(i)),
-                    child: Chip(
-                        label: Text(label(program[i])),
-                        backgroundColor: color(program[i])),
-                  ),
+                        : () => setState(() {
+                              program.clear();
+                              resetRobot();
+                              message = '';
+                            }),
+                    icon: const Icon(Icons.delete),
+                    label: const Text('Effacer')),
               ]),
-            ),
-            const Text('Touche un bloc du programme pour l\'enlever',
-                style: TextStyle(fontSize: 12, color: Colors.grey)),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final c in cmds)
-                ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: color(c)),
-                    onPressed: () => add(c),
-                    child: Text(label(c))),
+              const SizedBox(height: 10),
+              Text(message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w600)),
             ]),
-            const SizedBox(height: 12),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              FilledButton.icon(
-                  onPressed: running ? null : run,
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('Lancer')),
-              const SizedBox(width: 12),
-              OutlinedButton.icon(
-                  onPressed: running
-                      ? null
-                      : () => setState(() {
-                            program.clear();
-                            resetRobot();
-                            message = '';
-                          }),
-                  icon: const Icon(Icons.delete),
-                  label: const Text('Effacer')),
-            ]),
-            const SizedBox(height: 8),
-            Text(message, style: const TextStyle(fontSize: 16)),
-          ]),
+          ),
         ),
       ),
     );
